@@ -576,18 +576,23 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
             $extensionAttributes->setCategoryLinks($this->getCategoriesInformation($categories));
         }
 
-        $price = $priceHelper->getProductPrice($product, 'regular_price');
-        $specialPrice = $priceHelper->getProductPrice($product, 'final_price');
-        $extensionAttributes->setPrice(round($price, 2));
-        if ($price != $specialPrice && $specialPrice != 0) {
-            $extensionAttributes->setSpecialPrice(round($specialPrice, 2));
+        $store = $this->storeManager->getStore($storeId);
+        $rates = $this->getRatesFromBaseCurrency($store);
+        $currentCurrencyRate = $rates[$store->getCurrentCurrencyCode()] ?? 1.0;
+        $defaultCurrencyRate = $rates[$store->getDefaultCurrencyCode()] ?? $currentCurrencyRate;
+
+        $basePrice = $priceHelper->getProductPrice($product, 'regular_price') / $currentCurrencyRate;
+        $baseSpecialPrice = $priceHelper->getProductPrice($product, 'final_price') / $currentCurrencyRate;
+        $extensionAttributes->setPrice(round($basePrice * $defaultCurrencyRate, 2));
+        if ($basePrice != $baseSpecialPrice && $baseSpecialPrice != 0) {
+            $extensionAttributes->setSpecialPrice(round($baseSpecialPrice * $defaultCurrencyRate, 2));
         }
 
         $cost = $product->getData('cost');
         $cost = is_numeric($cost) ? round((float) $cost, 2) : null;
         $extensionAttributes->setPurchasePrice($cost);
 
-        $dfMultiprice = $this->getProductMultiprice($product, $storeId, $price, $specialPrice);
+        $dfMultiprice = $this->getProductMultiprice($product, $store, $rates, $basePrice, $baseSpecialPrice);
         $dfMultipriceJson = $this->serializer->serialize($dfMultiprice);
         $extensionAttributes->setDfMultiprice($dfMultipriceJson);
 
@@ -615,6 +620,33 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
     }
 
     /**
+     * Gets the exchange rates from the store base currency to its allowed, current and default currencies.
+     *
+     * Currencies without a configured rate are left out, so prices are never indexed in a currency
+     * Magento itself cannot convert to.
+     *
+     * @param Store $store Store to get the rates for.
+     * @return array<string, float> Map of currency code => rate from the base currency.
+     */
+    private function getRatesFromBaseCurrency($store): array
+    {
+        $baseCurrency = $this->currencyFactory->create()->load($store->getBaseCurrencyCode());
+        $currencyCodes = array_unique(array_merge(
+            $store->getAvailableCurrencyCodes(true),
+            [$store->getCurrentCurrencyCode(), $store->getDefaultCurrencyCode()]
+        ));
+
+        $rates = [];
+        foreach ($currencyCodes as $currencyCode) {
+            $rate = (float) $baseCurrency->getRate($currencyCode);
+            if ($rate > 0) {
+                $rates[$currencyCode] = $rate;
+            }
+        }
+        return $rates;
+    }
+
+    /**
      * Gets multiprice data for a product across all allowed currencies and customer groups.
      *
      * Returns a map where keys are currency codes (e.g., 'USD') or currency codes with customer group IDs
@@ -629,24 +661,25 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
      * tier prices with other quantities are filtered out.
      *
      * @param ProductInterface $product Product to get prices for.
-     * @param int $storeId Store ID.
-     * @param float $basePrice Calculated base price for the product.
-     * @param float $baseSpecialPrice Calculated special price for the product.
+     * @param Store $store Store to get prices for.
+     * @param array $rates Map of currency code => rate from the base currency.
+     * @param float $basePrice Product price in the base currency.
+     * @param float $baseSpecialPrice Product special price in the base currency.
      * @return array Map of pricenames to price arrays with 'price' and 'sale_price' keys.
      */
-    private function getProductMultiprice($product, $storeId, $basePrice, $baseSpecialPrice): array
+    private function getProductMultiprice($product, $store, array $rates, $basePrice, $baseSpecialPrice): array
     {
-        $store = $this->storeManager->getStore($storeId);
         $multiprice = [];
 
-        $defaultCurrencyCode = $store->getDefaultCurrencyCode();
-        $allowedCurrencies = $store->getAvailableCurrencyCodes(true);
+        $allowedCurrencies = array_values(array_filter(
+            $store->getAvailableCurrencyCodes(true),
+            function ($currencyCode) use ($rates) {
+                return isset($rates[$currencyCode]);
+            }
+        ));
         if (empty($allowedCurrencies)) {
             return $multiprice;
         }
-
-        $currency = $this->currencyFactory->create();
-        $rates = $currency->getCurrencyRates($defaultCurrencyCode, $allowedCurrencies);
 
         // Generate prices for each currency
         $this->fillMultipriceForCurrencies($multiprice, $allowedCurrencies, $rates, $basePrice, $baseSpecialPrice);
@@ -671,7 +704,7 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
      * Fills multiprice entries for all allowed currencies (converts price and sets sale_price).
      *
      * @param array $multiprice Map to fill (by reference).
-     * @param array $allowedCurrencies Currency codes.
+     * @param array $allowedCurrencies Currency codes, all of them present in $rates.
      * @param array $rates Currency code => rate from base.
      * @param float $priceValue Price in base currency to convert.
      * @param float|null $salePriceValue Sale price in base currency to convert;
@@ -690,27 +723,12 @@ class ProductRepository implements \Magento\Catalog\Api\ProductRepositoryInterfa
         foreach ($allowedCurrencies as $currencyCode) {
             $key = ($priceName !== null) ? $currencyCode . '_' . $priceName : $currencyCode;
             $multiprice[$key] = [
-                'price' => $this->convertPriceToCurrency($priceValue, $rates, $currencyCode),
+                'price' => round($priceValue * $rates[$currencyCode], 2),
                 'sale_price' => ($salePriceValue !== null)
-                    ? $this->convertPriceToCurrency($salePriceValue, $rates, $currencyCode)
+                    ? round($salePriceValue * $rates[$currencyCode], 2)
                     : $multiprice[$currencyCode]['sale_price']
             ];
         }
-    }
-
-    /**
-     * Converts a base-currency price to the given currency and rounds it.
-     *
-     * @param float $price Price in base/store default currency.
-     * @param array $rates Currency code => rate (from base).
-     * @param string $currencyCode Target currency code.
-     * @param int $precision Decimal precision for rounding (default 2).
-     * @return float Converted and rounded price.
-     */
-    private function convertPriceToCurrency(float $price, array $rates, string $currencyCode, int $precision = 2): float
-    {
-        $rate = $rates[$currencyCode] ?? 1;
-        return round($price * $rate, $precision);
     }
 
     /**
