@@ -17,6 +17,8 @@ use Magento\Integration\Controller\Adminhtml\Integration;
 
 class SaveConfig extends Action implements HttpPostActionInterface
 {
+    public const ADMIN_RESOURCE = 'Doofinder_Feed::setup';
+
     /** @var WriterInterface */
     private $configWriter;
 
