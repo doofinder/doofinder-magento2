@@ -21,7 +21,7 @@
     <route url="/V1/doofinder/config" method="GET">
         <service class="Doofinder\Feed\Api\ModuleDataInterface" method="get"/>
         <resources>
-			<resource ref="anonymous"/>
-		</resources>
+            <resource ref="Doofinder_Feed::config"/>
+        </resources>
     </route>
 </routes>
