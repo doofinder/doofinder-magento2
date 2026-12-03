@@ -39,6 +39,7 @@ define([
                 'Magento_Catalog::attributes_attributes',
                 'Magento_Catalog::sets',
                 'Magento_Cms::page',
+                'Doofinder_Feed::config',
             ],
             formData: {
                 email: '${ $.email }',

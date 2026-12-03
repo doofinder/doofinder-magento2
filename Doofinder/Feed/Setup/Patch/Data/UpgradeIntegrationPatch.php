@@ -22,7 +22,7 @@ class UpgradeIntegrationPatch implements DataPatchInterface
      *
      * @var string[]
      */
-    private $resources = [
+    public const RESOURCES = [
         'Magento_Catalog::catalog',
         'Magento_Catalog::catalog_inventory',
         'Magento_Catalog::products',
@@ -34,7 +34,8 @@ class UpgradeIntegrationPatch implements DataPatchInterface
         'Magento_Backend::stores_attributes',
         'Magento_Catalog::attributes_attributes',
         'Magento_Catalog::sets',
-        'Magento_Cms::page'
+        'Magento_Cms::page',
+        'Doofinder_Feed::config'
     ];
 
     /**
@@ -82,7 +83,7 @@ class UpgradeIntegrationPatch implements DataPatchInterface
             $integrationData = [
                 'integration_id' => $integration->getId(),
                 'name' => $integration->getName(),
-                'resource' => $this->resources
+                'resource' => self::RESOURCES
             ];
             $this->integrationService->update($integrationData);
         } catch (Exception $e) {
