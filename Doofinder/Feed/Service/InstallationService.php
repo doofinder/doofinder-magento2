@@ -175,6 +175,15 @@ class InstallationService
                     $storeId
                 );
             }
+
+            // The module sends the sales, so Doofinder takes them from it. A failure doesn't stop the
+            // store creation: the sales keep coming from the order success page.
+            try {
+                $managementClient->activateSales($response["installation_id"]);
+            } catch (\Throwable $e) {
+                $this->logger->error('Error turning on the sales from the module: ' . $e->getMessage());
+            }
+
             return $response;
         } catch (Exception $e) {
             $this->logger->error($e->getMessage());
