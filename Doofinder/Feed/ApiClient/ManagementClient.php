@@ -21,6 +21,7 @@ class ManagementClient
     private const ENDPOINT_UPDATE_ON_SAVE = '/item';
     private const ENDPOINT_MAGENTO = '/magento';
     private const SALE_TIMEOUT_IN_SECONDS = 3.0;
+    private const ACTIVATION_TIMEOUT_IN_SECONDS = 10.0;
 
     /** @var Client */
     private $client;
@@ -164,6 +165,25 @@ class ManagementClient
     public function sendSale(array $sale, string $hashId)
     {
         $this->client->post(self::ENDPOINT_MAGENTO . "/{$hashId}/sales", $sale, self::SALE_TIMEOUT_IN_SECONDS);
+    }
+
+    /**
+     * Asks Doofinder to take the sales of a Doofinder store from the module from now on.
+     *
+     * Doofinder leaves out the stores that require cookie consent, whose shoppers without consent
+     * have no Doofinder session.
+     *
+     * @param string $installationId
+     * @return void
+     * @throws BadRequest
+     */
+    public function activateSales(string $installationId)
+    {
+        $this->client->post(
+            self::ENDPOINT_MAGENTO . "/{$installationId}/sales/activate",
+            new \stdClass(),
+            self::ACTIVATION_TIMEOUT_IN_SECONDS
+        );
     }
 
     /**
