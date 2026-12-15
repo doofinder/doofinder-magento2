@@ -3,6 +3,8 @@
 namespace Doofinder\Feed\Setup\Patch\Data;
 
 use Exception;
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\Integration\Api\IntegrationServiceInterface;
@@ -33,20 +35,28 @@ class GrantConfigResourceToIntegrationPatch implements DataPatchInterface
     private $logger;
 
     /**
+     * @var State
+     */
+    private $appState;
+
+    /**
      * GrantConfigResourceToIntegrationPatch constructor.
      *
      * @param ModuleDataSetupInterface $moduleDataSetup
      * @param IntegrationServiceInterface $integrationServiceInterface
      * @param LoggerInterface $logger
+     * @param State $appState
      */
     public function __construct(
         ModuleDataSetupInterface $moduleDataSetup,
         IntegrationServiceInterface $integrationServiceInterface,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        State $appState
     ) {
         $this->moduleDataSetup = $moduleDataSetup;
         $this->integrationService = $integrationServiceInterface;
         $this->logger = $logger;
+        $this->appState = $appState;
     }
 
     /**
@@ -60,11 +70,17 @@ class GrantConfigResourceToIntegrationPatch implements DataPatchInterface
         try {
             $integration = $this->integrationService->findByName(self::DOOFINDER_INTEGRATION_NAME);
             if ($integration->getId()) {
-                $this->integrationService->update([
+                $integrationData = [
                     'integration_id' => $integration->getId(),
                     'name' => $integration->getName(),
                     'resource' => UpgradeIntegrationPatch::RESOURCES
-                ]);
+                ];
+                // Emulate the admin area because setup:upgrade may run without an area code.
+                $this->appState->emulateAreaCode(
+                    Area::AREA_ADMINHTML,
+                    [$this->integrationService, 'update'],
+                    [$integrationData]
+                );
             }
         } catch (Exception $e) {
             $this->logger->error(sprintf(
