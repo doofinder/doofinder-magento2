@@ -91,3 +91,5 @@ sequenceDiagram
     end
   end
 ```
+
+A product saved in a store view is registered only for that store view. One saved in the default scope ("All Store Views"), or disabled or hidden where it was saved, is registered for every store view with a search engine in the websites the product is assigned to: each store view can override the status and the visibility, so each one gets a delete if the product is disabled or not visible in search there, and a create or update if not. A deleted product is registered as a delete for every store view.

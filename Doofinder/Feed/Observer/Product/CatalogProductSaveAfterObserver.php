@@ -24,15 +24,4 @@ class CatalogProductSaveAfterObserver extends AbstractChangedProductObserver
     {
         return $this->operationType;
     }
-
-    /**
-     * Sets the operation type.
-     *
-     * @param string $operationType
-     * @return void
-     */
-    protected function setOperationType(string $operationType)
-    {
-        $this->operationType = $operationType;
-    }
 }
