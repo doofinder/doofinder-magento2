@@ -108,9 +108,22 @@ class Price extends AbstractHelper
         }
 
         $amount = $price->getAmount();
-        $this->getTaxEnabled() ?
-            $calculatedPrice = $this->getPriceWithTaxes($product, $amount):
+        if ($this->getTaxEnabled()) {
+            $calculatedPrice = $this->getPriceWithTaxes($product, $amount);
+        } else {
             $calculatedPrice = $amount->getBaseAmount();
+
+            // Avoid the integer-cast fallback for positive fractional prices.
+            // Preserve the existing behavior for grouped and bundle products.
+            $keepsFallback = in_array(
+                $product->getTypeId(),
+                [GroupedType::TYPE_CODE, ProductType::TYPE_BUNDLE],
+                true
+            );
+            if (!$keepsFallback && $calculatedPrice > 0 && $calculatedPrice < 1) {
+                return (float)$amount->getValue('tax');
+            }
+        }
 
         if (0 === (int)$calculatedPrice) {
             $calculatedPrice = $amount->getValue();
