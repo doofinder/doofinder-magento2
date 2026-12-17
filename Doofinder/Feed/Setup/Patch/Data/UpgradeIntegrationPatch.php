@@ -3,6 +3,8 @@
 namespace Doofinder\Feed\Setup\Patch\Data;
 
 use Exception;
+use Magento\Framework\App\Area;
+use Magento\Framework\App\State;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\Integration\Api\IntegrationServiceInterface;
@@ -54,20 +56,28 @@ class UpgradeIntegrationPatch implements DataPatchInterface
     private $logger;
 
     /**
+     * @var State
+     */
+    private $appState;
+
+    /**
      * UpgradeIntegrationPatch constructor.
      *
      * @param ModuleDataSetupInterface $moduleDataSetup
      * @param IntegrationServiceInterface $integrationServiceInterface
      * @param LoggerInterface $logger
+     * @param State $appState
      */
     public function __construct(
         ModuleDataSetupInterface $moduleDataSetup,
         IntegrationServiceInterface $integrationServiceInterface,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        State $appState
     ) {
         $this->moduleDataSetup = $moduleDataSetup;
         $this->integrationService = $integrationServiceInterface;
         $this->logger = $logger;
+        $this->appState = $appState;
     }
 
     /**
@@ -80,12 +90,20 @@ class UpgradeIntegrationPatch implements DataPatchInterface
         $this->moduleDataSetup->startSetup();
         try {
             $integration = $this->integrationService->findByName(self::DOOFINDER_INTEGRATION_NAME);
+            if (!$integration->getId()) {
+                return;
+            }
             $integrationData = [
                 'integration_id' => $integration->getId(),
                 'name' => $integration->getName(),
                 'resource' => self::RESOURCES
             ];
-            $this->integrationService->update($integrationData);
+            // Emulate the admin area because setup:upgrade may run without an area code.
+            $this->appState->emulateAreaCode(
+                Area::AREA_ADMINHTML,
+                [$this->integrationService, 'update'],
+                [$integrationData]
+            );
         } catch (Exception $e) {
             $this->logger->error(sprintf(
                 'Error updating Doofinder integration: %s in %s on line %d',
